@@ -1,148 +1,76 @@
 package com.tappulse.overlay
 
-import android.app.Service
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
-import android.os.IBinder
+import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
-import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
 
-class OverlayService : Service() {
+class MainActivity : AppCompatActivity() {
 
-    private lateinit var windowManager: WindowManager
-    private var overlayView: View? = null
-    private var isRunning = false
+    private lateinit var statusView: TextView
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
 
-    override fun onCreate() {
-        super.onCreate()
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-
-        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
+        statusView = TextView(this).apply {
+            text = "TapPulseOverlay Ready"
+            textSize = 18f
+            setPadding(0, 0, 0, 32)
         }
 
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            layoutType,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 80
-            y = 300
-        }
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(24, 16, 24, 16)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#DD1E1E1E"))
-                cornerRadius = 48f
-            }
-        }
-
-        val statusText = TextView(this).apply {
-            text = "Tắt"
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            setPadding(0, 0, 20, 0)
-        }
-
-        val toggleBtn = Button(this).apply {
-            text = "Bật"
-            textSize = 13f
+        val showBtn = Button(this).apply {
+            text = "Hiện cửa sổ nổi"
             setOnClickListener {
-                val service = AutoTapService.instance
-                if (service == null) {
-                    statusText.text = "Bật Trợ năng"
-                    startActivity(
-                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                    )
-                    return@setOnClickListener
-                }
-
-                isRunning = !isRunning
-                if (isRunning) {
-                    text = "Tắt"
-                    statusText.text = "Đang chạy"
-                    service.startAutoTap()
+                if (canDrawOverlays()) {
+                    startService(Intent(this@MainActivity, OverlayService::class.java))
                 } else {
-                    text = "Bật"
-                    statusText.text = "Tắt"
-                    service.stopAutoTap()
+                    requestOverlayPermission()
                 }
             }
         }
 
-        val closeBtn = Button(this).apply {
-            text = "X"
-            textSize = 13f
+        val hideBtn = Button(this).apply {
+            text = "Ẩn cửa sổ nổi"
             setOnClickListener {
-                AutoTapService.instance?.stopAutoTap()
-                stopSelf()
+                stopService(Intent(this@MainActivity, OverlayService::class.java))
             }
         }
 
-        container.addView(statusText)
-        container.addView(toggleBtn)
-        container.addView(closeBtn)
-
-        var initialX = 0
-        var initialY = 0
-        var initialTouchX = 0f
-        var initialTouchY = 0f
-
-        container.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    initialX = params.x
-                    initialY = params.y
-                    initialTouchX = event.rawX
-                    initialTouchY = event.rawY
-                    false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    params.x = initialX + (event.rawX - initialTouchX).toInt()
-                    params.y = initialY + (event.rawY - initialTouchY).toInt()
-                    windowManager.updateViewLayout(container, params)
-                    true
-                }
-                else -> false
-            }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(48, 48, 48, 48)
+            addView(statusView)
+            addView(showBtn)
+            addView(hideBtn)
         }
 
-        overlayView = container
-        windowManager.addView(overlayView, params)
+        setContentView(root)
     }
 
-    override fun onDestroy() {
-        AutoTapService.instance?.stopAutoTap()
-        overlayView?.let {
-            windowManager.removeView(it)
-            overlayView = null
+    override fun onResume() {
+        super.onResume()
+        statusView.text = if (canDrawOverlays()) {
+            "Đã có quyền Overlay — bấm Hiện cửa sổ nổi"
+        } else {
+            "Cần bật quyền Hiển thị trên ứng dụng khác"
         }
-        super.onDestroy()
+    }
+
+    private fun canDrawOverlays(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) Settings.canDrawOverlays(this) else true
+
+    private fun requestOverlayPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+        }
     }
 }
-Đã gửi
-Soạn
-Viết cho Ph Khoi
-
-
