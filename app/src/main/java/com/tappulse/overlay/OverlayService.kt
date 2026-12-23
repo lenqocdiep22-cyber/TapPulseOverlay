@@ -141,4 +141,3 @@ class OverlayService : Service() {
         super.onDestroy()
     }
 }
-Đã gử
